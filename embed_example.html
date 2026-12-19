@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PJH System – Retrospectiva anului 2026</title>
+<style>
+  html,body{margin:0;height:100%}
+  body{background:#07142b;display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:system-ui,sans-serif}
+
+  /* Balra (óramutatóval ellentétesen) 90°-kal elforgatott videó fekvő 16:9 keretben. Szélesség: --w */
+  .pjh-video{--w:min(92vw,900px);position:relative;width:var(--w);height:calc(var(--w)*9/16);overflow:hidden;border-radius:20px;background:#000;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .pjh-video video{position:absolute;top:50%;left:50%;width:calc(var(--w)*9/16);height:var(--w);object-fit:cover;
+                   transform:translate(-50%,-50%) rotate(-90deg)}   /* jobbra forgatáshoz: rotate(90deg) */
+
+  /* TELJES KÉPERNYŐ: a keret kitölti a képernyőt, a videó a lehető legnagyobb méretben, arányosan fér el */
+  .pjh-video:fullscreen,.pjh-video.pjh-fixed{--w:min(100vw,calc(100vh*16/9));width:100vw;height:100vh;border-radius:0;box-shadow:none;background:#000}
+  .pjh-video:-webkit-full-screen{--w:min(100vw,calc(100vh*16/9));width:100vw;height:100vh;border-radius:0;box-shadow:none;background:#000}
+  .pjh-video.pjh-fixed{position:fixed;inset:0;z-index:99999}
+  .pjh-video.pjh-idle{cursor:none}
+  .pjh-video.pjh-idle .pjh-bar{opacity:0;pointer-events:none}
+
+  .pjh-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.15);border:0;cursor:pointer;padding:0}
+  .pjh-play span{width:84px;height:84px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center}
+  .pjh-play span::after{content:"";margin-left:8px;border-style:solid;border-width:16px 0 16px 28px;border-color:transparent transparent transparent #1b6fb8}
+  .pjh-playing .pjh-play{opacity:0;pointer-events:none}
+  .pjh-bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:12px 16px;background:linear-gradient(transparent,rgba(0,0,0,.65));transition:opacity .3s}
+  .pjh-bar input[type=range]{flex:1;accent-color:#3a9be8}
+  .pjh-bar button{background:none;border:0;color:#fff;font-size:22px;cursor:pointer;padding:2px 8px}
+</style>
+</head>
+<body>
+<div class="pjh-video" id="pjhBox">
+  <video id="pjh" playsinline preload="metadata" poster="PJH_poster.jpg">
+    <source src="PJH_System_2026_web_1080.mp4" type="video/mp4">
+    Browserul tău nu suportă redarea video.
+  </video>
+  <button class="pjh-play" id="pjhPlay" aria-label="Play"><span></span></button>
+  <div class="pjh-bar">
+    <button id="pjhToggle" aria-label="Play/Pause">⏯</button>
+    <input type="range" id="pjhSeek" min="0" max="1000" value="0" aria-label="Poziție">
+    <button id="pjhLoop" aria-label="Repetare" title="Ismétlés">🔁</button>
+    <button id="pjhMute" aria-label="Sunet">🔊</button>
+    <button id="pjhFull" aria-label="Ecran complet" title="Teljes képernyő (F)">⛶</button>
+  </div>
+</div>
+<script>
+  (function(){
+    var v=document.getElementById('pjh'), box=document.getElementById('pjhBox');
+    var seek=document.getElementById('pjhSeek'), mute=document.getElementById('pjhMute'), loopB=document.getElementById('pjhLoop');
+    var idleT;
+
+    // Telefonon / lassú vagy adattakarékos kapcsolaton a kisebb (720p) fájlt tölti be
+    var c=navigator.connection||{};
+    if(window.matchMedia('(max-width: 600px)').matches||c.saveData||/2g|3g/.test(c.effectiveType||'')){
+      v.querySelector('source').src='PJH_System_2026_web_720.mp4'; v.load();
+    }
+
+    function toggle(){ v.paused ? v.play() : v.pause(); }
+    function isFull(){ return document.fullscreenElement===box||document.webkitFullscreenElement===box||box.classList.contains('pjh-fixed'); }
+    function enterFull(){
+      var f=box.requestFullscreen||box.webkitRequestFullscreen;
+      if(f){ try{ var p=f.call(box); if(p&&p.catch) p.catch(function(){box.classList.add('pjh-fixed')}); }catch(e){ box.classList.add('pjh-fixed'); } }
+      else box.classList.add('pjh-fixed');          // tartalék: ha a böngésző nem támogatja, az oldalt tölti ki
+    }
+    function exitFull(){
+      box.classList.remove('pjh-fixed');
+      var x=document.exitFullscreen||document.webkitExitFullscreen;
+      if((document.fullscreenElement||document.webkitFullscreenElement)&&x) x.call(document);
+    }
+    function toggleFull(){ isFull() ? exitFull() : enterFull(); }
+
+    document.getElementById('pjhPlay').onclick=toggle;
+    document.getElementById('pjhToggle').onclick=toggle;
+    document.getElementById('pjhFull').onclick=toggleFull;
+    v.onclick=toggle;
+    v.ondblclick=toggleFull;
+    v.addEventListener('play',function(){box.classList.add('pjh-playing')});
+    v.addEventListener('pause',function(){box.classList.remove('pjh-playing')});
+    v.addEventListener('ended',function(){box.classList.remove('pjh-playing')});
+    v.addEventListener('timeupdate',function(){ if(v.duration) seek.value=Math.round(v.currentTime/v.duration*1000); });
+    seek.oninput=function(){ if(v.duration) v.currentTime=seek.value/1000*v.duration; };
+    mute.onclick=function(){ v.muted=!v.muted; mute.textContent=v.muted?'🔇':'🔊'; };
+    loopB.onclick=function(){ v.loop=!v.loop; loopB.style.opacity=v.loop?1:.5; };
+    loopB.style.opacity=.5;
+
+    // A vezérlősáv és az egérkurzor 3 mp után eltűnik; mozgásra/gombnyomásra visszajön
+    function wake(){ box.classList.remove('pjh-idle'); clearTimeout(idleT); idleT=setTimeout(function(){ if(!v.paused) box.classList.add('pjh-idle'); },3000); }
+    ['mousemove','touchstart','keydown','click'].forEach(function(e){ document.addEventListener(e,wake); });
+
+    // Billentyűk / TV-távirányító: Enter vagy szóköz = lejátszás/szünet, F = teljes képernyő, Esc = kilépés
+    document.addEventListener('keydown',function(e){
+      var k=e.key;
+      if(k===' '||k==='Enter'){ if(e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT'){ e.preventDefault(); toggle(); } }
+      else if(k==='f'||k==='F'){ toggleFull(); }
+      else if(k==='Escape'&&box.classList.contains('pjh-fixed')){ exitFull(); }
+    });
+
+    // Kioszk / TV-mód: nyisd meg így: oldal.html?tv=1 – hang nélkül automatikusan indul, ismétlődik, teljes képernyős
+    if(/[?&]tv=1/.test(location.search)){
+      v.muted=true; v.loop=true; mute.textContent='🔇'; loopB.style.opacity=1;
+      box.classList.add('pjh-fixed'); v.play().catch(function(){});
+      wake();
+    }
+  })();
+</script>
+</body>
+</html>
